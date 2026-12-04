@@ -138,6 +138,9 @@ button.pill{border:1px solid color-mix(in srgb,var(--c) 55%,transparent)}
 .st.on{box-shadow:0 0 0 1px var(--ac) inset}
 .bdg{border-radius:4px}
 .psw{display:flex;align-items:center;gap:4px;margin:0 -6px 8px}.psw .pl{flex:1;text-align:center;min-width:0}.psw .pl b{display:block;font-size:16px;font-family:var(--num);font-weight:700}.psw .pl small{display:block;color:var(--mut);font-size:12px;margin-top:2px}
+/* ขนาดปุ่มกดอย่างน้อย 44px */
+.hb{width:44px;height:44px}.btn,.chip,.seg button,.row-link,input,select{min-height:44px}
+.pill,button.pill{min-height:32px}
 </style>
 </head>
 <body>
@@ -692,6 +695,7 @@ async function loadDue(){
 }
 
 /* ---------- dashboard ---------- */
+const APP_VERSION='2026-12-04';   // ต้องตรงกับ SERVER_VERSION ใน Code.gs
 const PAY_SLIP_DAY=26,PAY_DAY=27;   // สลิปออกวันที่ 26 เงินเข้าวันที่ 27 ของทุกเดือน (แก้เลขได้)
 const dTxt=iso=>(+iso.slice(8))+' '+THS[+iso.slice(5,7)-1];
 const pdate=(p,sd)=>Math.floor(p/12)+'-'+p2(p%12+1)+'-'+p2(sd-1);   // วันที่แทนงวด p (ใช้ดึงข้อมูล)
@@ -716,7 +720,7 @@ async function renderDash(){
   const box=$('dash'),sd=S.sd||21;box.replaceChildren(h('div',{className:'sub'},'กำลังโหลด…'));
   try{
     const dd=ddNow(),p=periodId(dd,sd),cur=periodId(S.today,sd);
-    const [m,y]=await Promise.all([getM(dd),S.yr||run('getYear')]);S.yr=y;
+    const [m,y,pm]=await Promise.all([getM(dd),S.yr||run('getYear'),getM(pdate(p-1,sd)).catch(()=>null)]);S.yr=y;
     const L=k=>(m.lines.find(r=>r[0].indexOf(k)===0)||[])[3]||'-';
     const ot=m.days.reduce((a,d)=>a+num(d.ot),0),logged=m.days.filter(d=>d.st||d.out).length;
     const net=L('เงินได้สุทธิ'),done=m.days.filter(d=>d.date<=S.today).length,tot=Math.max(1,m.days.length);
@@ -730,6 +734,8 @@ async function renderDash(){
     out.push(h('div',{className:'card hero'+(isNeg(net)?' neg':'')},
         h('div',{className:'sub'},'เงินได้สุทธิ'),
         h('div',{className:'net'},net,h('small',{},' บาท')),
+        (()=>{if(!pm)return '';const pl=(pm.lines.find(r=>r[0].indexOf('เงินได้สุทธิ')===0)||[])[3],a=num(net),b=num(pl);if(!pl||isNaN(a)||isNaN(b))return '';const d=Math.round((a-b)*100)/100;
+          return h('div',{className:'sub',style:'margin-top:-6px;margin-bottom:10px'},(d>=0?'มากกว่า':'น้อยกว่า')+'งวดก่อน '+Math.abs(d).toLocaleString('th-TH',{minimumFractionDigits:2,maximumFractionDigits:2})+' บาท')})(),
         h('div',{className:'duo'},h('div',{},h('span',{className:'sub'},'รายได้รวม'),h('b',{},L('รวมรายได้'))),h('div',{},h('span',{className:'sub'},'รายการหัก'),h('b',{},L('รวมรายการหัก')))),
         h('div',{className:'prog'},h('i',{style:'width:'+Math.round(100*done/tot)+'%'})),
         h('div',{className:'sub'},'ผ่านมา '+done+' จาก '+tot+' วัน')));
@@ -742,7 +748,8 @@ async function renderDash(){
     out.push(
       h('div',{className:'card stat2'},h('div',{},h('span',{className:'sub'},'OT รวม'),h('b',{},ot.toFixed(1)+' ชม.')),h('div',{},h('span',{className:'sub'},'บันทึกแล้ว'),h('b',{},logged+' วัน'))),
       h('button',{className:'row-link',onclick:()=>tab('sum')},'รายละเอียดเงินเดือนและเทียบสลิป',h('span',{},'›')),
-      h('div',{className:'card'},h('h3',{},'เงินได้สุทธิรายเดือน (บาท)'),bars(yd,100)));
+      (()=>{const c=h('div',{className:'card'},h('h3',{},'เงินได้สุทธิรายเดือน (บาท)'),bars(yd,100));
+        c.setAttribute('role','img');c.setAttribute('aria-label','เงินได้สุทธิรายเดือน '+yd.filter(z=>z.v).map(z=>z.l+' '+z.v.toLocaleString('th-TH')+' บาท').join(' '));return c})());
     box.replaceChildren(...out);
   }catch(e){fail(box,e)}
 }
@@ -931,7 +938,8 @@ function tab(t){
   ['17:30','18:30','20:00','20:30'].forEach(t=>$('chips').append(h('button',{className:'chip',onclick:()=>{$('tout').value=t}},'ออก '+t)));
   $('chips').append(h('button',{className:'chip',onclick:()=>{$('tin').value='';$('tout').value=''}},'ล้างเวลา'));
   try{
-    const b=await run('bootstrap');S.today=b.today;S.codes=b.codes;S.sd=b.startDay||21;$('date').value=b.today;
+    const b=await run('bootstrap');S.today=b.today;S.codes=b.codes;S.sd=b.startDay||21;
+    if(b.version!==APP_VERSION)document.querySelector('main').prepend(h('div',{className:'due late'},h('b',{},'Code.gs ยังเป็นเวอร์ชันเก่า'),h('div',{},'แอปเป็นเวอร์ชัน '+APP_VERSION+' แต่เซิร์ฟเวอร์เป็น '+(b.version||'เก่ามาก')+' – วาง Code.gs ใหม่ แล้ว Deploy เป็น New version ฟีเจอร์ใหม่บางอย่างจะยังใช้ไม่ได้จนกว่าจะทำ')));$('date').value=b.today;
     const use=lsGet('stuse',{}),common=new Set(['']);
     Object.keys(use).sort((a,b)=>use[b]-use[a]).forEach(k=>{if(common.size<7)common.add(k)});
     ['W','VL','HAD','SL','BLH','DAY'].forEach(k=>{if(common.size<7)common.add(k)});
